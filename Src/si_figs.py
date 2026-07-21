@@ -1270,7 +1270,12 @@ def best_params(redo=False, mode='A', nsamp_max="o20"):
 
     names = EM.updated_param_names()
     params = EM.get_updated_model_param_vals()
-    beta_list = GS.selected_models()[2]
+    # BUG FIX: previously used `GS.selected_models()[2] = np.logspace(-4, 2, 61)`,
+    # which is the MC-population sweep grid, NOT the likelihood grid.  The
+    # argmax indices below come from a 101-point grid on logspace(-2, 4),
+    # so they must be looked up against `EM.BETA_ARR`.  See
+    # paper/methodology_audit.md §A.1.
+    beta_list = EM.BETA_ARR
     data = []
     model1 = ['Harmony'] * 3 + ['Complexity'] 
     model2 = ['OF', 'GP', 'HP', '']
