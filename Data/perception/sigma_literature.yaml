@@ -1,0 +1,49 @@
+# Transmission-noise (sigma) literature values for Figure 3, panel D
+# (the produce -> perceive -> transmit chain).
+#
+# Read by src/data.py::load_sigma_literature, consumed by
+# src/figs/fig3.py::_panel_sigma. Units: cents (SD of interval-size error).
+#
+# Sourced from the production+perception literature review
+# (prod_percept_var/; sigma table + O3 synthesis, 2026-06-12).
+#   band   = full empirical RANGE across the contributing studies.
+#   points = per-study central values (drawn as dots).
+# (Whether bands should instead be per-study means is deferred -- see
+#  prod_percept_var/sigma_table.md O3 note; change band values here.)
+#
+# --- production (singing interval-size scatter, SD in cents, used directly) ---
+#   professional : Devaney 13-22, CSD 22, Scherbaum 32, Dagstuhl 38.
+#   poor-pitch   : Pfordresher (folded-normal recovery) 50-315.
+#
+# --- perception (interval-discrimination JND -> sigma; conversion is per-study:
+#     Burns & Ward p=0.75 -> x1.05, McDermott 2-down-1-up p=0.707 -> x1.30,
+#     Zarate accuracy-curve fit -> x sqrt(2). McDermott corrected 2026-07-11,
+#     was x1.05) ---
+#   musician (ALL musicians incl. amateur -- the amateur/skilled line is too
+#     fuzzy to split): Burns 40, Zarate 43/81, McDermott PM 42-78, AM 135-180.
+#   non-musician: Burns 78, Zarate 86/140, McDermott NM 141-377.
+#
+# Excluded: McClaskey 2017 (sigma inflated by 6/7-semitone standard intervals
+#   -- artifactual large values, and enough data without it); Vos 1982
+#   (harmonic, beat-mediated). Both noted in the sigma table for the
+#   supplementary "broader range" discussion.
+
+production:
+  skilled:
+    band: [13.0, 38.0]
+    points: [17.0, 22.0, 32.0, 38.0]
+    label: professional
+  poor:
+    band: [50.0, 315.0]
+    points: []
+    label: poor-pitch
+
+perception:
+  skilled:
+    band: [40.0, 180.0]
+    points: [40.0, 43.0, 57.0, 81.0, 155.0]
+    label: musician
+  poor:
+    band: [78.0, 377.0]
+    points: [78.0, 86.0, 140.0, 271.0]
+    label: non-musician

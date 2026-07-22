@@ -1,0 +1,253 @@
+# Canonical registry of cost functions and hypotheses.
+#
+# A *run* is a (cost_function × hypothesis) pair.  Cost functions define the
+# energy C(S) and its parameter grid (purely cost-side).  Hypotheses define
+# the reference measure P_I(S) — sampler, octave/interval-algorithm, optional
+# target-scale-type filter (purely sampling-side).  The CLI requires both
+# `--cost` and `--hypothesis` explicitly; there are no implicit defaults.
+#
+# - Edit a parameter list -> only that cost-function's caches are invalidated.
+# - Set `enabled: false` to skip a cost-fn or hypothesis in `list-*` output.
+# - Add a new block to introduce a new cost or hypothesis; `fn` for cost-fns
+#   must match a registered kernel in src/fitness_functions/.
+#
+# `defaults:` apply globally.
+
+defaults:
+  # Legacy `evaluate_models.py` used N_INTS = np.arange(2, 26); legacy Z'
+  # files exist for every n_ints in that range.  Match it so per-region
+  # aggregates (e.g. fig4 panel D) see the same scale set.
+  n_ints: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+  betas:
+    min: 1.0e-2       # legacy: same as BETA_ARR = 10**linspace(-2, 4, 101)
+    max: 1.0e4
+    n: 101
+    n_active: 68      # truncate to BETA_ARR[:68] (max β ≈ 104.7)
+                      # beta search space was truncated to relevant region
+    scale: log
+  cache_dtype: float32
+  nrep: 1000          # reps per batch (Z' = logmeanexp over these reps)
+  n_scales: 1000      # scales sampled per rep
+  n_batches: 50       # independent batches -> mean ± SE on log Z'
+  aggregator: mean
+
+
+# ===========================================================================
+# Scale input data
+# ===========================================================================
+# The empirical scale corpus, partitioned into the three ScaleTypes.  `master`
+# is the canonical concatenation the full pipeline loads; each `types` entry
+# names the per-type file (the plug-and-play swap unit) plus the two properties
+# that distinguish the types in the compute layer:
+#   octave    - octave-equivalent scales (Theory) -> reference range R fixed 1200
+#   R_source  - how the samplers draw the reference range R|N
+#               ('empirical' = bootstrap from that type; or 'fixed_1200')
+scales:
+  master: scales/scales_master.pkl
+  types:
+    Vocal:
+      file: scales/scales_vocal.pkl
+      octave: false
+      R_source: empirical
+    Instrumental:
+      file: scales/scales_instrumental.pkl
+      octave: false
+      R_source: empirical
+    Theory:
+      file: scales/scales_theory.pkl
+      octave: true
+      R_source: fixed_1200
+
+
+# ===========================================================================
+# Cost functions
+# ===========================================================================
+
+fitness_functions:
+
+  # ---------------------------------------------------------------------
+  # Harmonicity (interval-table)
+
+  H_GP:
+    fn: gill_purves
+    description: "Gill-Purves: max integer-ratio harmonicity within window"
+    params:
+      w: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40]
+
+  H_GFO:
+    fn: gauss_oct_fifth
+    description: "Gaussian-windowed bias toward octave + perfect fifth"
+    params:
+      w: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40]
+
+  H_HP:
+    fn: harrison_pearce
+    description: "Harrison-Pearce KL-divergence of virtual pitch-class spectrum"
+    params:
+      n_partials: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+                   21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
+                   37, 38, 39, 40]
+      rho: [0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20]
+
+  # ---------------------------------------------------------------------
+  # Interference (interval-table; -dissonance so larger = more harmonic)
+
+  I_HK:
+    fn: hutchinson_knopoff
+    description: "Hutchinson-Knopoff sensory dissonance"
+    params:
+      n_partials: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                   20, 50, 100, 200]
+      rho: [0, 1, 2, 3, 5, 10, 20]
+      f0: [50, 100, 200, 500, 1000]
+
+  I_SE:
+    fn: sethares
+    description: "Sethares sensory dissonance"
+    params:
+      n_partials: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                   20, 50, 100, 200]
+      rho: [0, 1, 2, 3, 5, 10, 20]
+      f0: [50, 100, 200, 500, 1000]
+
+  I_BE:
+    fn: berezovsky_interference
+    description: "Berezovsky interference"
+    params:
+      n_partials: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                   20, 50, 100, 200]
+      rho: [0, 1, 2, 3, 5, 10, 20]
+      f0: [50, 100, 200, 500, 1000]
+
+# ===========================================================================
+# Hypotheses
+# ===========================================================================
+
+melody:
+  # Canonical Melody-model fit (IS · MC). Populate by running
+  # `pipeline.py melody-fit` and copying the printed numbers here.
+  canonical:
+    sigma: 54.4383 # gaussian width (cents)
+    L:     13.1768 # melody length (notes)
+    I0:    79.284  # motor-cost scale (cents)
+    step_range: [1, 900]
+
+
+hypotheses:
+
+  # ---------------------------------------------------------------------
+  # Harmony-only: P_I is cut-points uniform on the truncated simplex.
+  # Three references because the empirical R | N bootstrap pool is
+  # scale-type-specific (per paper/methodology_audit.md §B).
+
+  H_only_Theory:
+    description: "Harmony-only (Theory): cut-points uniform on simplex with R=1200"
+    octave: true
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: fixed_1200
+    target_scale_type: Theory
+
+  H_only_Vocal:
+    description: "Harmony-only (Vocal): cut-points on simplex; R bootstrap from Vocal R|N"
+    octave: false
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: empirical
+      scale_type: Vocal
+    target_scale_type: Vocal
+
+  H_only_Instrumental:
+    description: "Harmony-only (Instrumental) cut-points on simplex;: R bootstrap from Instrumental R|N"
+    octave: false
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: empirical
+      scale_type: Instrumental
+    target_scale_type: Instrumental
+
+  # ---------------------------------------------------------------------
+  # Harmony + Interval-Spacing (H_IS): same uniform-on-truncated-simplex
+  # reference as H_only, but the per-scale integrand multiplies in a
+  # fixed-parameter IS likelihood factor (Π_i L_IS(S_i; σ, L)) with σ
+  # and L taken from `melody.canonical` above.  Hypothesis routing
+  # mirrors H_only — one entry per ScaleType, with R drawn the same
+  # way as the matching H_only entry.
+
+  H_IS_Theory:
+    description: "Harmony + IS (Theory): same simplex sampler as H_only_Theory; IS factor with canonical (σ, L)"
+    octave: true
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: fixed_1200
+    target_scale_type: Theory
+
+  H_IS_Vocal:
+    description: "Harmony + IS (Vocal): same simplex sampler as H_only_Vocal; IS factor with canonical (σ, L)"
+    octave: false
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: empirical
+      scale_type: Vocal
+    target_scale_type: Vocal
+
+  H_IS_Instrumental:
+    description: "Harmony + IS (Instrumental): same simplex sampler as H_only_Instrumental; IS factor with canonical (σ, L)"
+    octave: false
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: empirical
+      scale_type: Instrumental
+    target_scale_type: Instrumental
+
+  # ---------------------------------------------------------------------
+  # Melody+Harmony on the truncated simplex (MH_simplex): exact LLR vs
+  # uniform.  The per-scale integrand is -β·C_H(S) + Σ_j log P_M(S_j),
+  # where P_M is the sum-normalised canonical Melody PMF (IS·MC product).
+  # Unlike MH_default/MH_octave (pE_step reference), the reference here
+  # is the uniform-simplex measure, so log V_cell cancels exactly and
+  # LLR(MH_simplex vs uniform) is computed without approximation.
+  # (σ, L, I0) come from `melody.canonical` in this file.
+
+  MH_simplex_Theory:
+    description: "Melody+Harmony on simplex (Theory): uniform_simplex_constrained R=1200; full canonical M PMF factor"
+    octave: true
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: fixed_1200
+    target_scale_type: Theory
+
+  MH_simplex_Vocal:
+    description: "Melody+Harmony on simplex (Vocal): simplex sampler with Vocal R|N bootstrap; full canonical M PMF factor"
+    octave: false
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: empirical
+      scale_type: Vocal
+    target_scale_type: Vocal
+
+  MH_simplex_Instrumental:
+    description: "Melody+Harmony on simplex (Instrumental): simplex sampler with Instrumental R|N bootstrap; full canonical M PMF factor"
+    octave: false
+    sampler: uniform_simplex_constrained
+    sampler_kwargs:
+      R_source: empirical
+      scale_type: Instrumental
+    target_scale_type: Instrumental
+
+  # ---------------------------------------------------------------------
+  # Melody+Harmony: P_I sampled from the empirical step KDE.
+  # The cost-function tilts that baseline by exp(-β C).  This follows the
+  # original methodology, superceded by the above methods
+
+  MH_default:
+    description: "Melody+Harmony, non-octave (Vocal / Instrumental scales)"
+    octave: false
+    # sampler derived from octave: pE_step
+
+  MH_octave:
+    description: "Melody+Harmony, octave (Theory scales)"
+    octave: true
+    # sampler derived from octave: pE_step_octave
+    target_scale_type: Theory
+
