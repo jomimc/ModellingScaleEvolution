@@ -1,5 +1,5 @@
 # ModellingScaleEvolution
-Main code used to study scale evolution in, "Melody predominates over harmony in the evolution of musical scales across 96 countries"
+Main code used to study scale evolution in, "Evolutionary modelling reveals melodic and harmonic constraints on global scale structure".
 
 This code is released for the purposes of replication, and extension, of the above work.
 The code is written in a modular fashion that should allow users to repeat the analysis with
