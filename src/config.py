@@ -39,6 +39,7 @@ add a new hypothesis: add a ``hypotheses:`` entry (and a sampler in
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -55,21 +56,34 @@ from fitness_functions import FitnessModel
 # These three roots are the pipeline's only filesystem/config anchors.  They
 # are module-level so that a single `apply_path_overrides(...)` call (made once
 # by `pipeline.py main()` from the `--config` / `--cache-dir` / `--data-dir`
-# flags) redirects *every* downstream loader at once.  The mechanism has two
-# halves, both required for the override to actually reach the code:
+# flags) redirects *every* downstream loader at once.  The mechanism has three
+# halves, all required for the override to actually reach the code:
 #   * the yaml loaders below take `path=None` and resolve it to the *live*
-#     `DEFAULT_MODELS_YAML` at call time (never a def-time default), and
+#     `DEFAULT_MODELS_YAML` at call time (never a def-time default),
 #   * the cache/data roots are read live where used (`cache.stage_dir` and the
 #     `scales`/`data` loaders do `import config; config.PATH_CACHE`, not
-#     `from config import PATH_CACHE`), so a rebind here is seen immediately.
-# With the flags unset the values are exactly the historical defaults, so
-# production behaviour — and the frozen `Cache/` — is unchanged.
+#     `from config import PATH_CACHE`), so a rebind here is seen immediately, and
+#   * the roots are *seeded* from the `SCALEEVO_{CACHE_DIR,DATA_DIR,MODELS_YAML}`
+#     environment variables at import time.  `apply_path_overrides` sets those
+#     vars alongside the in-process rebind, so a child process (e.g. the C++
+#     export scripts that `cpp_backend` shells out to) inherits the same roots
+#     without every subprocess call having to forward the flags.  Without the
+#     env-var seeding, a `--cache-dir` override would apply only to the parent
+#     process, and the export subprocess would silently write to the default
+#     `Cache/` — the class of bug this seeding closes.
+# With the flags and env vars unset the values are exactly the historical
+# defaults, so production behaviour — and the frozen `Cache/` — is unchanged.
 
 PATH_PROJECT = Path(__file__).resolve().parent.parent
 PATH_SRC = PATH_PROJECT / "src"
-PATH_DATA = PATH_PROJECT / "Data"
-PATH_CACHE = PATH_PROJECT / "Cache"
-DEFAULT_MODELS_YAML = PATH_SRC / "models.yaml"
+
+# Env-var seeds (see the note above): each falls back to the historical default
+# when its variable is unset, so nothing changes for a plain `Cache/` run.
+PATH_DATA = Path(os.environ.get("SCALEEVO_DATA_DIR") or (PATH_PROJECT / "Data"))
+PATH_CACHE = Path(os.environ.get("SCALEEVO_CACHE_DIR") or (PATH_PROJECT / "Cache"))
+DEFAULT_MODELS_YAML = Path(
+    os.environ.get("SCALEEVO_MODELS_YAML") or (PATH_SRC / "models.yaml")
+)
 
 
 def apply_path_overrides(
@@ -87,14 +101,23 @@ def apply_path_overrides(
     site (see the note above ``PATH_PROJECT``).  Intended for reproducers
     and for the synthetic custom-scale-type toy, which point the pipeline
     at a temporary workspace; production leaves all three unset.
+
+    Besides the in-process rebind, each override is exported to the matching
+    ``SCALEEVO_*`` environment variable so that any child process inherits
+    the same roots.  This is what makes the C++ export subprocesses (spawned
+    by ``cpp_backend``) honour ``--cache-dir`` — without it they would import
+    ``config`` fresh with the default ``Cache/`` and write to the wrong place.
     """
     global DEFAULT_MODELS_YAML, PATH_CACHE, PATH_DATA
     if models is not None:
         DEFAULT_MODELS_YAML = Path(models)
+        os.environ["SCALEEVO_MODELS_YAML"] = str(DEFAULT_MODELS_YAML)
     if cache_dir is not None:
         PATH_CACHE = Path(cache_dir)
+        os.environ["SCALEEVO_CACHE_DIR"] = str(PATH_CACHE)
     if data_dir is not None:
         PATH_DATA = Path(data_dir)
+        os.environ["SCALEEVO_DATA_DIR"] = str(PATH_DATA)
     # The scales-config cache keys on the yaml path string, so a new path is a
     # fresh entry; clear anyway in case the same path's contents changed.
     _scales_config_cached.cache_clear()
