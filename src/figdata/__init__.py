@@ -40,6 +40,26 @@ from figdata.build_hi_scoring_examples import build_hi_scoring_examples
 from figdata.build_step_distill import build_step_llr
 
 
+def build_melody_basin(redo: bool = False) -> None:
+    """Brute-force the canonical-Melody objective on a grid around the optimum.
+
+    Thin figdata wrapper over ``melody_inference.objective_grid`` so the basin
+    cache (``Cache/melody_basin/objective_grid.npz``) — the sole input to the
+    ``si_melody_basin`` figure — is (re)built by ``pipeline.py figdata`` like
+    every other per-figure derived dataset, instead of only ever shipping
+    pre-computed inside the Tier 1 archive.  Without this, a from-scratch run
+    (Tier 3) or a Tier 2 run (whose tier2.zip does not include ``melody_basin``)
+    has no way to produce it and the figure raises FileNotFoundError.
+
+    Cheap: a 50^3 L1-objective density grid (~tens of seconds), independent of
+    the MC sample sizes, so it runs at full resolution even in the smoke test.
+    The `melody_inference` import is function-local to keep that heavier module
+    off the import path when only other builders are requested.
+    """
+    from melody_inference import objective_grid
+    objective_grid(redo=redo)
+
+
 # Every builder here has at least one live consumer.  Five others were retired
 # in the 2026-07-15 restructure (they ran on every invocation but nothing read
 # their caches) and now live in `old_modules/figdata_orphaned_builders.py`:
@@ -61,6 +81,10 @@ BUILDERS = {
     "harmonic_counts":   build_harmonic_counts,    # -> fig2, si_harmonic_counts
     "range_expected":    build_range_expected,     # -> fig2 panel E
     "hi_scoring_examples": build_hi_scoring_examples,  # -> si_figs.make_si_hi_scoring_examples
+
+    # Canonical-Melody L1 objective basin around the fitted optimum. Shipped in
+    # Tier 1 but not Tier 2; built here so Tier 2/Tier 3 (figdata) regenerate it.
+    "melody_basin":      build_melody_basin,       # -> si_figs.make_melody_basin
 
     # Distilled step-size LLR table: pools the multi-GB step_density_cpp tree
     # once into a few-KB pickle so the fig4/fig5 LLR heatmaps render in Tier 1
