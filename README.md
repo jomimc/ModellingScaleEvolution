@@ -1,7 +1,7 @@
 # ModellingScaleEvolution
 
-Code for the study *"Evolutionary modelling reveals melodic and harmonic
-constraints on global scale structure"* (McBride et al.).
+Code for the study [*"Evolutionary modelling reveals melodic and harmonic
+constraints on global scale structure"* (McBride et al.)](https://arxiv.org/abs/2408.12633).
 
 It fits and compares evolutionary models of how musical scales are shaped by
 melodic and harmonic constraints, across a global corpus of vocal,
@@ -46,14 +46,36 @@ instead of reusing its cache.
 
 ## Requirements
 
-Python 3.10+ with the packages in `requirements.txt`:
+**Python** (all tiers). Python 3.10+ with the packages in `requirements.txt`:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Tier 3 additionally needs a C++17 compiler, `cmake`, and OpenMP (bundled with
-g++).
+**C++ backend** (Tier 3 only). The two heavy stages call small C++ programs in
+`src/cpp/`. They depend only on the **C++ standard library and OpenMP**. You need:
+
+* a **C++20** compiler (GCC 10+, or a recent Clang),
+* **CMake** 3.16+,
+* **OpenMP** for the parallel loops (bundled with GCC; the code still builds and
+  runs single-threaded if it is absent).
+
+
+### Compiling the C++ backend
+
+`src/pipeline.py` builds the binaries automatically the first time a heavy stage
+needs them, so you normally do not compile by hand. To build them up front —
+e.g. to check the toolchain before a long run, as the Tier 3 notebook does:
+
+```bash
+cmake -S src/cpp -B src/cpp/build -DCMAKE_BUILD_TYPE=Release
+cmake --build src/cpp/build -j
+```
+
+This produces the `zprime`, `genpop`, `step_density`, `scale_degree_density`,
+and `population` binaries under `src/cpp/build/`. The build uses `-march=native`,
+so the binaries are tuned to the CPU that compiled them and are **not portable**
+to a different machine — rebuild on each host.
 
 ## Directory structure
 
