@@ -53,7 +53,7 @@ pip install -r requirements.txt
 ```
 
 Tier 3 additionally needs a C++17 compiler, `cmake`, and OpenMP (bundled with
-g++). `pandas>=2.0` is required — see the note in `requirements.txt`.
+g++).
 
 ## Directory structure
 
