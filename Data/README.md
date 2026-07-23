@@ -6,9 +6,21 @@ role into three subdirectories: `scales/`, `melody/`, and `perception/`.
 
 ## `scales/` — the musical scales analysed
 
-* `scales_master.pkl` — **all** scales used in this work, in one table. This is
-  the authoritative source; the per-type files below are slices of it.
-* `scales_vocal.pkl`, `scales_instrumental.pkl`, `scales_theory.pkl` — the three
+Every scales table below is provided in **two formats**: `.csv` and `.pkl`
+(pandas pickle). They hold identical data — pick whichever suits you:
+
+* **`.csv`** loads on any pandas version and is human-readable, but the two
+  array columns come back as strings (see the warning under "Reading the files").
+* **`.pkl`** restores the array columns as numpy arrays directly, but needs a
+  compatible pandas to unpickle (it was written by a recent pandas).
+
+The pipeline itself reads the `.csv` files (so a from-scratch run never depends
+on pandas-pickle compatibility).
+
+* `scales_master.csv` / `scales_master.pkl` — **all** scales used in this work,
+  in one table. This is the authoritative source; the per-type files below are
+  slices of it.
+* `scales_vocal.*`, `scales_instrumental.*`, `scales_theory.*` — the three
   scale types (Vocal, Instrumental, Theory) as separate tables. These are the
   **plug-in point**: to run the analysis on your own scales, replace one of
   these (and point `models.yaml` at it) without touching the rest of the code.
@@ -16,10 +28,11 @@ role into three subdirectories: `scales/`, `melody/`, and `perception/`.
 * `step_sizes_steven_kde.npy` — a kernel-density estimate of the step sizes
   between adjacent scale degrees. Used as the reference step-size distribution
   in the Melody+Harmony model.
-* `sources/` — the raw scale datasets that were combined into the master table:
-  * `dataset_damusc.pkl` — the Database of Musical Scales (DaMuSc).
-  * `dataset_garland.pkl` — the Garland Encyclopedia of World Music collection.
-  * `dataset_steven.pkl` — scales from Brown et al., *Nature Humanities and
+* `sources/` — the raw scale datasets that were combined into the master table,
+  each also in both `.csv` and `.pkl`:
+  * `dataset_damusc.*` — the Database of Musical Scales (DaMuSc).
+  * `dataset_garland.*` — the Garland Encyclopedia of World Music collection.
+  * `dataset_steven.*` — scales from Brown et al., *Nature Humanities and
     Social Science Communications* (2025).
 
 ## `melody/` — folk melodic corpora
@@ -63,9 +76,30 @@ import numpy as np
 data = np.load(filename)
 ```
 
-`.pkl` files are pandas DataFrames:
+**⚠️ Reading the scales `.csv` files:** their two array-valued columns —
+`Scale` (cumulative scale degrees) and `Ints` (step intervals) — are stored as
+JSON lists, one per cell. A naive `pd.read_csv(filename)` will give you those
+columns back as **strings**, not arrays, and will also misread the `Region`
+code `"NA"` (North America) as missing. Decode them like this (this is what the
+pipeline's `scales._read_scales_csv` does):
+
+```python
+import json
+import numpy as np
+import pandas as pd
+
+# keep_default_na=False so the Region code "NA" (North America) is not read as
+# missing; float_precision="round_trip" so the numeric columns are exact.
+df = pd.read_csv(filename, keep_default_na=False, na_values=[""],
+                 float_precision="round_trip")
+for col in ("Scale", "Ints"):
+    df[col] = df[col].map(lambda s: np.asarray(json.loads(s)))
+```
+
+If you would rather skip all of that, load the **`.pkl`** twin instead — it
+restores the array columns directly (but needs a compatible pandas):
 
 ```python
 import pandas as pd
-df = pd.read_pickle(filename)
+df = pd.read_pickle(filename)   # e.g. scales_master.pkl, or sources/dataset_damusc.pkl
 ```

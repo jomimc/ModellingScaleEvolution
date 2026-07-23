@@ -43,18 +43,18 @@ defaults:
 #   R_source  - how the samplers draw the reference range R|N
 #               ('empirical' = bootstrap from that type; or 'fixed_1200')
 scales:
-  master: scales/scales_master.pkl
+  master: scales/scales_master.csv
   types:
     Vocal:
-      file: scales/scales_vocal.pkl
+      file: scales/scales_vocal.csv
       octave: false
       R_source: empirical
     Instrumental:
-      file: scales/scales_instrumental.pkl
+      file: scales/scales_instrumental.csv
       octave: false
       R_source: empirical
     Theory:
-      file: scales/scales_theory.pkl
+      file: scales/scales_theory.csv
       octave: true
       R_source: fixed_1200
 

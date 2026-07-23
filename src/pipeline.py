@@ -165,9 +165,10 @@ def cmd_prepare(args):
     cache.
 
     Also (re)writes the checked-in canonical ``Data/scales/`` artifacts —
-    ``scales_master.pkl`` plus one per-type slice per ``models.yaml``'s
+    ``scales_master.csv`` plus one per-type slice per ``models.yaml``'s
     ``scales:`` block — so reproducers without the source pickles can
-    still load the corpus. Idempotent: an existing file is left alone
+    still load the corpus. These are stored as CSV (not pickle) so they
+    load on any pandas version. Idempotent: an existing file is left alone
     unless it's missing or ``--redo`` is passed, so a shipped canonical
     is never silently clobbered.
     """
@@ -175,28 +176,34 @@ def cmd_prepare(args):
 
     from cache import cache_path
     from config import PATH_DATA, load_scales_config
-    from scales import load_all_scales
+    from scales import load_all_scales, write_scales_csv
 
     load_all_scales(redo=args.redo)
     # Read back the raw (pre `_clean_country`) frame that `load_all_scales`
     # just cached — this, not its post-processed return value, is what
-    # `scales_master.pkl` must match (see docs/tasks/03_data_consolidation.md D7).
+    # `scales_master.csv` must match (see docs/tasks/03_data_consolidation.md D7).
     df = pd.read_pickle(cache_path("empirical", "all_scales", ext="pkl"))
     info(f"loaded {len(df)} empirical scales from the three source datasets")
+
+    # Write each corpus file in BOTH formats: the CSV is what the pipeline
+    # loads (pandas-version-independent), the `.pkl` twin is a convenience for
+    # anyone using the data outside the pipeline who wants the array columns
+    # (`Scale`, `Ints`) back as numpy arrays with no JSON decoding.
+    def _write_both(frame, csv_path):
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        write_scales_csv(frame, csv_path)
+        frame.to_pickle(csv_path.with_suffix(".pkl"))
+        info(f"wrote {csv_path.relative_to(PATH_DATA)} (+ .pkl twin)")
 
     cfg = load_scales_config()
     master_path = PATH_DATA / cfg.master
     if not master_path.exists() or args.redo:
-        master_path.parent.mkdir(parents=True, exist_ok=True)
-        df.to_pickle(master_path)
-        info(f"wrote {master_path.relative_to(PATH_DATA)}")
+        _write_both(df, master_path)
     for scale_type, spec in cfg.types.items():
         type_path = PATH_DATA / spec.file
         if type_path.exists() and not args.redo:
             continue
-        type_path.parent.mkdir(parents=True, exist_ok=True)
-        df.loc[df["ScaleType"] == scale_type].to_pickle(type_path)
-        info(f"wrote {type_path.relative_to(PATH_DATA)}")
+        _write_both(df.loc[df["ScaleType"] == scale_type], type_path)
 
 
 def cmd_figdata(args):

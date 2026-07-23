@@ -1,0 +1,11 @@
+# Python dependencies for the analysis pipeline (src/pipeline.py) and figures.
+numpy
+pandas>=2.0
+scipy
+matplotlib
+seaborn
+pyyaml
+
+# Notebook-only (inline PDF previews in the tier notebooks); not needed to run
+# the pipeline itself:
+#   pdf2image        # plus the system package `poppler-utils`

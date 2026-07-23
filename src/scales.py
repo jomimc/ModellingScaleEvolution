@@ -6,8 +6,9 @@ aligned with ``prepare_datasets.process_damusc``). This module
 concatenates them, applies upstream errata, adds the derived columns the
 analysis needs, and caches the merged result to
 ``Cache/empirical/all_scales.pkl``. The same output is also checked in
-as ``Data/scales/scales_master.pkl`` (see ``_load_master_or_build``) so
-reproducers without the source pickles can still load it.
+as ``Data/scales/scales_master.csv`` (see ``_load_master_or_build``) so
+reproducers without the source pickles can still load it. The checked-in
+corpus is CSV, not pickle, so it loads on any pandas version.
 
 Also hosts the legacy step-interval KDE loader (``load_step_kde``) used
 by the Melody+Harmony reference measure. The canonical Melody-model
@@ -17,6 +18,7 @@ can validate new-vs-old.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Tuple
 
@@ -29,6 +31,46 @@ from log import info
 
 
 SOURCE_PICKLES = ("damusc", "steven", "garland")
+
+# The checked-in scales corpus (master + per-type slices under `Data/scales/`)
+# is stored as CSV, not pickle.  Text is version-independent (no pandas-pickle
+# fragility across environments — the bug that broke a from-scratch run on a
+# newer pandas), diffable in git, and hand-authorable for an extender bringing
+# their own corpus.  Only these two columns hold arrays (ragged integer lists:
+# step intervals and cumulative scale degrees, in cents); they are JSON-encoded
+# one list per cell and parsed back to numpy arrays on read.  Every other
+# column is a plain scalar and rides in CSV natively.
+_ARRAY_COLS = ("Ints", "Scale")
+
+
+def _read_scales_csv(path: Path) -> pd.DataFrame:
+    """Read a `Data/scales/` CSV, decoding the JSON array columns to np arrays.
+
+    ``keep_default_na=False, na_values=[""]`` is deliberate: the ``Region``
+    code ``"NA"`` (North America) is a real value that pandas would otherwise
+    silently read as missing.  Here only a genuinely empty cell counts as
+    missing; every other string is taken literally.
+    """
+    df = pd.read_csv(path, keep_default_na=False, na_values=[""],
+                     float_precision="round_trip")
+    for col in _ARRAY_COLS:
+        if col in df.columns:
+            df[col] = df[col].map(lambda s: np.asarray(json.loads(s)))
+    return df
+
+
+def write_scales_csv(df: pd.DataFrame, path: Path) -> None:
+    """Write a scales DataFrame to CSV, JSON-encoding the array columns.
+
+    Inverse of `_read_scales_csv`.  Used by `pipeline.py prepare` to (re)write
+    the checked-in `Data/scales/` corpus.  ``float_format="%.17g"`` writes the
+    full float64 precision so the summary columns round-trip exactly.
+    """
+    out = df.copy()
+    for col in _ARRAY_COLS:
+        if col in out.columns:
+            out[col] = out[col].map(lambda a: json.dumps(np.asarray(a).tolist()))
+    out.to_csv(path, index=False, float_format="%.17g")
 
 
 # ---------------------------------------------------------------------------
@@ -256,16 +298,18 @@ def _load_master_or_build() -> pd.DataFrame:
     """Load the checked-in master scales file if present, else build from
     the three source pickles.
 
-    The master (``Data/scales/scales_master.pkl``) is a twin of this
-    function's output — both are exactly ``_build_all_scales()`` — so a
-    reproducer who only has the master (no source pickles) still gets an
-    identical frame. Reproducers with the source pickles rebuild from
-    them (today's path).
+    The master (``Data/scales/scales_master.csv``, named in ``models.yaml``'s
+    ``scales.master``) is a twin of this function's output — both are exactly
+    ``_build_all_scales()`` — so a reproducer who only has the master (no
+    source pickles) still gets an identical frame. Reproducers with the
+    source pickles rebuild from them.
     """
-    master_path = config.PATH_DATA / "scales" / "scales_master.pkl"
+    from config import load_scales_config
+
+    master_path = config.PATH_DATA / load_scales_config().master
     if master_path.exists():
         info(f"reading empirical scales from {master_path.relative_to(config.PATH_DATA)}")
-        return pd.read_pickle(master_path)
+        return _read_scales_csv(master_path)
     return _build_all_scales()
 
 
@@ -276,7 +320,7 @@ def load_all_scales(redo: bool = False) -> pd.DataFrame:
     a hard contract — do not change.
 
     Read precedence when the cache is missing or ``redo=True``: the
-    checked-in master ``Data/scales/scales_master.pkl`` if present,
+    checked-in master ``Data/scales/scales_master.csv`` if present,
     else rebuild from the three source pickles under
     ``Data/scales/sources/``. Both routes yield an identical frame.
 
@@ -339,7 +383,7 @@ def load_scale_type(scale_type: str, redo: bool = False) -> pd.DataFrame:
             f"Per-type scales file missing: {path}. Run `pipeline.py prepare`"
             f" to (re)generate it from the master."
         )
-    return pd.read_pickle(path)
+    return _read_scales_csv(path)
 
 
 _STEP_KDE_CACHE: Tuple[np.ndarray, np.ndarray] | None = None
