@@ -119,6 +119,6 @@ without touching the analysis code:
 
 If you use this code, please cite:
 
-* McBride et al., *Evolutionary modelling reveals melodic and harmonic
+* McBride JM, Brown S, Phillips E, Savage PE and Tlusty T, *Evolutionary modelling reveals melodic and harmonic
   constraints on global scale structure*.
   Preprint: [arXiv:2408.12633](https://arxiv.org/abs/2408.12633).
